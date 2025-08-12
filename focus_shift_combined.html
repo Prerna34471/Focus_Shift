@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FOCUS‑SHIFT: Digital Attention & Flexibility Test</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg1:#efe6e4; /* light brownish pink */
+      --bg2:#e6d2d0; /* brownish pink */
+      --card:#ffffffdd;
+      --black:#0b0b0b;
+      --muted:#5f5f5f;
+      --accent:#f7efef;
+      --blue:#1e73ff;
+      --red:#e03a3a;
+    }
+    html,body{height:100%;margin:0;}
+    body{
+      font-family:'Poppins',sans-serif;
+      background: linear-gradient(135deg,var(--bg1),var(--bg2));
+      color:var(--black);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:20px;
+    }
+    .card{
+      width:900px;
+      max-width:96%;
+      background:var(--card);
+      border-radius:14px;
+      box-shadow:0 12px 30px rgba(8,8,8,0.06);
+      padding:28px;
+      box-sizing:border-box;
+    }
+    h1{margin:0 0 6px;font-weight:600;font-size:30px;}
+    p.lead{margin:6px 0 14px;color:var(--muted);line-height:1.45;}
+    .controls{display:flex;gap:12px;align-items:center;margin-top:16px;flex-wrap:wrap;}
+    button.primary{
+      background:#fff;border:1px solid rgba(0,0,0,0.08);padding:12px 20px;border-radius:10px;
+      font-weight:600;cursor:pointer;
+      transition:transform 0.08s ease, box-shadow 0.12s ease;
+    }
+    button.primary:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(8,8,8,0.06);}
+    button.ghost{background:transparent;border:none;color:var(--muted);cursor:pointer;font-weight:600;padding:8px;}
+    #stimulusArea{height:300px;display:flex;align-items:center;justify-content:center;margin-top:22px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.7), rgba(255,255,255,0.5));}
+    #stimulus{font-size:130px; user-select:none; cursor:pointer; }
+    .small{font-size:13px;color:var(--muted);margin-top:8px;}
+    .muted{color:var(--muted);font-size:14px;}
+    .hidden{display:none;}
+    footer{margin-top:18px;font-size:12px;color:var(--muted);text-align:right;}
+    .center{display:flex;align-items:center;justify-content:center;gap:8px;}
+    .results{margin-top:12px;}
+    @media (max-width:560px){
+      #stimulus{font-size:86px;}
+      .card{padding:18px;}
+      h1{font-size:20px;}
+    }
+  </style>
+</head>
+<body>
+<div class="card" role="main" aria-live="polite">
+  <h1>Welcome to FOCUS‑SHIFT!</h1>
+  <p class="lead">In this task, you will see shapes appear on your screen.<br><strong>Work as fast and accurately as you can.</strong></p>
+
+  <div id="welcome">
+    <div style="line-height:1.5;">
+      <p><strong>🔵 Part A:</strong> Click every <strong>BLUE STAR</strong> as quickly as you can. Ignore other shapes.</p>
+      <p><strong>🔴 Part B:</strong></p>
+      <ul style="margin-top:6px;">
+        <li>If you see a <strong>STAR</strong> → click if it’s <strong>BLUE</strong></li>
+        <li>If you see a <strong>TRIANGLE</strong> → click if it’s <strong>RED</strong></li>
+        <li>If you see a <strong>CIRCLE</strong> → don’t click at all</li>
+      </ul>
+      <p class="small">Press <strong>Start</strong> to begin Part A. Part A runs for ~1.5 minutes with images shown every 0.5s. After Part A you will continue to Part B (faster) for ~2 minutes.</p>
+    </div>
+    <div class="controls">
+      <button id="startBtn" class="primary">Start</button>
+    </div>
+  </div>
+
+  <div id="stimulusArea" class="hidden" aria-hidden="true">
+    <div id="stimulus" tabindex="0" role="button" aria-label="Stimulus"></div>
+  </div>
+
+  <div id="afterA" class="hidden">
+    <p class="muted">Part A complete. Press <strong>Continue</strong> to view Part B instructions.</p>
+    <div class="controls"><button id="continueToB" class="primary">Continue</button></div>
+  </div>
+
+  <div id="partBintro" class="hidden">
+    <p class="muted">Part B is next — this one is faster and tests your flexibility. When you press Start, shapes will appear ~every 0.37s for ~2 minutes.</p>
+    <div class="controls"><button id="startBBtn" class="primary">Start Part B</button></div>
+  </div>
+
+  <div id="feedback" class="muted" style="min-height:22px;margin-top:12px;"></div>
+
+  <div id="endScreen" class="hidden">
+    <h2 style="margin-top:10px">All done — thank you!</h2>
+    <div class="results" id="resultsArea"></div>
+    <div style="margin-top:12px;" class="controls">
+      <button id="download" class="primary">Download CSV</button>
+      <button id="restart" class="ghost">Restart</button>
+    </div>
+  </div>
+
+  <footer>FOCUS‑SHIFT • Designed for adolescents (13–17 yrs)</footer>
+</div>
+
+<script>
+// Configuration per your request
+const CONFIG = {
+  partA_interval: 500,    // ms between images
+  partA_duration: 90 * 1000, // 1.5 minutes = 90s
+  partB_interval: 370,    // ms between images
+  partB_duration: 120 * 1000, // 2 minutes = 120s
+  colors: { blue:'#1e73ff', red:'#e03a3a' }
+};
+
+// shapes and utilities
+const SHAPES = ['star','triangle','circle'];
+const COLORS = ['blue','red'];
+
+function randChoice(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+// determine targets
+function isTargetA(stim){ return stim.shape==='star' && stim.color==='blue'; }
+function isTargetB(stim){ return (stim.shape==='star' && stim.color==='blue') || (stim.shape==='triangle' && stim.color==='red'); }
+
+// state and data
+let state = {
+  phase: 'welcome', // 'A','afterA','B','done'
+  timerId: null,
+  trialStartTime: null,
+  trialCount: 0,
+  data: [], // rows
+  currentStim: null
+};
+
+// DOM
+const startBtn = document.getElementById('startBtn');
+const stimArea = document.getElementById('stimulusArea');
+const stimDiv = document.getElementById('stimulus');
+const feedback = document.getElementById('feedback');
+const afterA = document.getElementById('afterA');
+const continueToB = document.getElementById('continueToB');
+const partBintro = document.getElementById('partBintro');
+const startBBtn = document.getElementById('startBBtn');
+const endScreen = document.getElementById('endScreen');
+const resultsArea = document.getElementById('resultsArea');
+const downloadBtn = document.getElementById('download');
+const restartBtn = document.getElementById('restart');
+
+// render stimulus
+function renderStimulus(stim){
+  const symbol = stim.shape==='star' ? '★' : stim.shape==='triangle' ? '▲' : '●';
+  const color = stim.color==='blue' ? CONFIG.colors.blue : CONFIG.colors.red;
+  stimDiv.innerHTML = '<span style="color:'+color+';font-size:110px">'+symbol+'</span>';
+}
+
+// generate a random stimulus (uniform across combos)
+function randomStim(){
+  return { shape: randChoice(SHAPES), color: randChoice(COLORS) };
+}
+
+// start Part A
+startBtn.addEventListener('click', ()=>{
+  startBtn.disabled = true;
+  startPartA();
+});
+
+function startPartA(){
+  state.phase='A';
+  state.trialCount=0;
+  state.data = [];
+  feedback.textContent = 'Part A running — click BLUE STARS only.';
+  document.getElementById('welcome').classList.add('hidden');
+  stimArea.classList.remove('hidden');
+  stimArea.removeAttribute('aria-hidden');
+  // schedule trials at interval until duration expires
+  const startTime = performance.now();
+  const endTime = startTime + CONFIG.partA_duration;
+  scheduleLoop(CONFIG.partA_interval, endTime, 'A');
+}
+
+// scheduleLoop runs stimuli at fixed interval until endTime for given part ('A' or 'B')
+function scheduleLoop(interval, endTime, part){
+  function step(){
+    const now = performance.now();
+    if(now >= endTime){
+      // end phase
+      stopLoopAndProceed(part);
+      return;
+    }
+    // present a stimulus
+    const stim = randomStim();
+    state.currentStim = stim;
+    state.trialCount++;
+    const trialIndex = state.trialCount;
+    renderStimulus(stim);
+    // record onset
+    state.trialStartTime = performance.now();
+    // Set a timeout to automatically record a 'no-response' if not clicked before next stimulus
+    const responseWindow = interval; // allow responses during entire interval
+    const timeoutId = setTimeout(()=>{
+      // no response recorded in this window
+      recordTrial({clicked:false,rt:null,trialIndex,stim,part,timeout:true});
+      // move to next step scheduled by interval
+    }, responseWindow - 5); // slight buffer
+    // schedule next presentation using setTimeout aligned with interval
+    state.timerId = setTimeout(step, interval);
+  }
+  // start immediately
+  step();
+}
+
+function stopLoopAndProceed(part){
+  // clear pending timer
+  if(state.timerId) { clearTimeout(state.timerId); state.timerId = null; }
+  // hide stimuli and move forward
+  stimDiv.innerHTML='';
+  stimArea.classList.add('hidden');
+  if(part==='A'){
+    state.phase='afterA';
+    feedback.textContent = 'Part A complete.';
+    afterA.classList.remove('hidden');
+  } else if(part==='B'){
+    state.phase='done';
+    finishExperiment();
+  }
+}
+
+// Handle clicks on stimulus
+stimDiv.addEventListener('click', ()=>{
+  if(!state.trialStartTime) return; // ignore clicks outside trials
+  const now = performance.now();
+  const rt = Math.round(now - state.trialStartTime);
+  // capture current stim snapshot
+  const stim = state.currentStim;
+  const trialIndex = state.trialCount;
+  // record
+  recordTrial({clicked:true,rt,trialIndex,stim,part: state.phase, timeout:false});
+  // prevent double clicks for same trial
+  state.trialStartTime = null;
+});
+
+// recordTrial saves row but avoids duplicate for same trialIndex (in case of multiple events)
+function recordTrial({clicked,rt,trialIndex,stim,part,timeout}){
+  // ensure we only have one row per trialIndex
+  // check last entry
+  const last = state.data.length ? state.data[state.data.length-1] : null;
+  if(last && last.trialIndex === trialIndex && last.part === part){
+    // already recorded (do not double-record)
+    return;
+  }
+  const isTarget = (part==='A') ? isTargetA(stim) : isTargetB(stim);
+  const response = clicked ? 1 : 0;
+  const correct = isTarget ? (response===1) : (response===0);
+  const row = {
+    part,
+    trialIndex,
+    shape: stim.shape,
+    color: stim.color,
+    isTarget: isTarget?1:0,
+    response,
+    rt: rt===null? '': rt,
+    correct: correct?1:0,
+    timestamp: new Date().toISOString()
+  };
+  state.data.push(row);
+}
+
+// Continue to Part B
+continueToB.addEventListener('click', ()=>{
+  afterA.classList.add('hidden');
+  partBintro.classList.remove('hidden');
+  feedback.textContent = '';
+});
+
+// Start Part B
+startBBtn.addEventListener('click', ()=>{
+  partBintro.classList.add('hidden');
+  startPartB();
+});
+
+function startPartB(){
+  state.phase='B';
+  state.trialCount=0;
+  feedback.textContent = 'Part B running — follow the rules.';
+  stimArea.classList.remove('hidden');
+  // schedule Part B with faster interval
+  const startTime = performance.now();
+  const endTime = startTime + CONFIG.partB_duration;
+  scheduleLoop(CONFIG.partB_interval, endTime, 'B');
+}
+
+// Finish experiment and compute results
+function finishExperiment(){
+  // compute per-part stats
+  const partARows = state.data.filter(r=>r.part==='A');
+  const partBRows = state.data.filter(r=>r.part==='B');
+  function summarize(rows){
+    const n = rows.length;
+    const correct = rows.filter(r=>r.correct===1).length;
+    const acc = n? Math.round(100*correct/n) : 0;
+    const rts = rows.filter(r=>r.correct===1 && r.rt!=='').map(r=>Number(r.rt));
+    const meanRT = rts.length? Math.round(rts.reduce((a,b)=>a+b,0)/rts.length) : null;
+    const falseAlarms = rows.filter(r=>r.response===1 && r.isTarget===0).length;
+    const misses = rows.filter(r=>r.response===0 && r.isTarget===1).length;
+    return {n,correct,acc,meanRT,falseAlarms,misses};
+  }
+  const a = summarize(partARows);
+  const b = summarize(partBRows);
+  // overall
+  const overallN = partARows.length + partBRows.length;
+  const overallCorrect = partARows.concat(partBRows).filter(r=>r.correct===1).length;
+  const overallAcc = overallN? Math.round(100*overallCorrect/overallN) : 0;
+  const overallRTs = state.data.filter(r=>r.correct===1 && r.rt!=='').map(r=>Number(r.rt));
+  const overallMeanRT = overallRTs.length? Math.round(overallRTs.reduce((x,y)=>x+y,0)/overallRTs.length) : null;
+
+  // display nicely
+  resultsArea.innerHTML = `
+    <div style="font-size:16px"><strong>Results</strong></div>
+    <div style="margin-top:8px;">
+      <div><strong>Part A</strong> — Trials recorded: ${a.n}, Accuracy: ${a.acc}% ${a.meanRT?('&middot; Mean RT: '+a.meanRT+' ms'):''}</div>
+      <div style="margin-top:6px;"><strong>Part B</strong> — Trials recorded: ${b.n}, Accuracy: ${b.acc}% ${b.meanRT?('&middot; Mean RT: '+b.meanRT+' ms'):''}</div>
+      <div style="margin-top:10px;color:var(--muted)">False Alarms: Part A ${a.falseAlarms}, Part B ${b.falseAlarms} · Misses: Part A ${a.misses}, Part B ${b.misses}</div>
+      <div style="margin-top:10px;"><strong>Overall Accuracy:</strong> ${overallAcc}% ${overallMeanRT?('&middot; Mean RT: '+overallMeanRT+' ms'):''}</div>
+    </div>
+  `;
+  endScreen.classList.remove('hidden');
+  feedback.textContent = '';
+  // make download available
+  downloadBtn.disabled = false;
+}
+
+// CSV download
+downloadBtn.addEventListener('click', ()=>{
+  const header = ['part','trialIndex','shape','color','isTarget','response','rt','correct','timestamp'];
+  const rows = state.data.map(r=>[r.part,r.trialIndex,r.shape,r.color,r.isTarget,r.response,r.rt,r.correct,r.timestamp]);
+  const csv = [header.join(','), ...rows.map(r=>r.map(v=>`"${v}"`).join(','))].join('\\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'focus_shift_results.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
+restartBtn.addEventListener('click', ()=> location.reload());
+
+// Accessibility: allow Space as alternative click
+document.addEventListener('keydown', (e)=>{
+  if(e.code==='Space' && (state.phase==='A' || state.phase==='B')){
+    if(state.trialStartTime){
+      const now = performance.now();
+      const rt = Math.round(now - state.trialStartTime);
+      const stim = state.currentStim;
+      const trialIndex = state.trialCount;
+      recordTrial({clicked:true,rt,trialIndex,stim,part: state.phase, timeout:false});
+      state.trialStartTime = null;
+    }
+  }
+});
+
+// Initialize buttons that are hidden/shown
+document.getElementById('afterA').classList.add('hidden');
+document.getElementById('partBintro').classList.add('hidden');
+endScreen.classList.add('hidden');
+</script>
+</body>
+</html>
